@@ -1,0 +1,2262 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTA 3D Clothing Studio — อัปโหลดและแต่งชุด FiveM ทุกชิ้น (เสื้อ/สูท/เกราะ/กางเกง)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kanit:wght@300;400;500;600;700&display=swap');
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: #18181b;
+      color: #e4e4e7;
+      font-family: 'Inter', 'Kanit', sans-serif;
+      overflow: hidden;
+    }
+
+    .checkerboard {
+      background-color: #2c2c30;
+      background-image:
+        linear-gradient(45deg, #3c3c42 25%, transparent 25%),
+        linear-gradient(-45deg, #3c3c42 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #3c3c42 75%),
+        linear-gradient(-45deg, transparent 75%, #3c3c42 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    .checkerboard-light {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(45deg, #d4d4d8 25%, transparent 25%),
+        linear-gradient(-45deg, #d4d4d8 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #d4d4d8 75%),
+        linear-gradient(-45deg, transparent 75%, #d4d4d8 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    .tool-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      color: #a1a1aa;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+    .tool-btn:hover { background: #3f3f46; color: #f4f4f5; }
+    .tool-btn.active { background: #0d99ff; color: #ffffff; box-shadow: 0 0 0 1px rgba(255,255,255,0.15) inset; }
+
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: #1f1f23; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: #52525b; }
+
+    input[type="range"] { accent-color: #0d99ff; }
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: 1px solid #52525b;
+      padding: 0;
+      border-radius: 6px;
+      cursor: pointer;
+      background: transparent;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+    input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+
+    .drop-active {
+      outline: 3px dashed #0d99ff !important;
+      outline-offset: -6px;
+    }
+
+    @media (max-width: 980px) {
+      html, body { overflow-y: auto; }
+      .desktop-grid { flex-direction: column !important; height: auto !important; overflow: visible !important; }
+      .viewport-pane { min-height: 360px !important; }
+      .right-panel { width: 100% !important; max-height: 460px; border-left: none !important; border-top: 1px solid #3f3f46; }
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen select-none">
+
+  <!-- Hidden File Inputs -->
+  <input id="objFileInput" type="file" accept=".obj" multiple class="hidden" />
+  <input id="baseTexInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+  <input id="logoFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" />
+  <input id="projectFileInput" type="file" accept=".json,application/json" class="hidden" />
+
+  <!-- Top Menu Bar (Photoshop-style) -->
+  <header class="h-12 bg-[#232327] border-b border-[#38383d] px-3 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+    <div class="flex items-center gap-2.5 shrink-0">
+      <div class="w-7 h-7 rounded-md bg-gradient-to-br from-[#0d99ff] to-[#0055cc] flex items-center justify-center font-bold text-xs text-white shadow">3D</div>
+      <div class="leading-tight">
+        <div class="text-xs sm:text-sm font-semibold text-zinc-100 whitespace-nowrap">GTA 3D Clothing Studio</div>
+        <div id="activeModelLabel" class="text-[10px] text-zinc-400 whitespace-nowrap">jbib_suit_preset.obj</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+      <select id="uploadCategorySelect" title="หมวดหมู่สำหรับไฟล์ .OBJ ที่จะอัปโหลด" class="hidden sm:block bg-[#2e2e33] hover:bg-[#38383f] text-zinc-200 text-xs rounded-md px-2 py-1.5 border border-[#3f3f46] outline-none cursor-pointer">
+        <option value="auto">หมวด: ตรวจจับอัตโนมัติจากชื่อไฟล์</option>
+        <option value="jbib">jbib — เสื้อนอก / สูท / แจ็คเก็ต</option>
+        <option value="task">task — เกราะ / เสื้อกั๊ก (Armor)</option>
+        <option value="accs">accs — เสื้อตัวใน / สายคล้อง</option>
+        <option value="lowr">lowr — กางเกง (Pants)</option>
+        <option value="berd">berd — หน้ากาก (Masks)</option>
+        <option value="feet">feet — รองเท้า (Shoes)</option>
+        <option value="hand">hand — กระเป๋า / ร่มชูชีพ (Bags)</option>
+        <option value="teef">teef — เนคไท / เครื่องประดับ</option>
+        <option value="p_head">p_head — หมวก / แว่น / พร็อพ</option>
+        <option value="other">other — อื่น ๆ (GTA SA / Skin)</option>
+      </select>
+
+      <button id="uploadObjBtn" class="flex items-center gap-1.5 bg-[#2e2e33] hover:bg-[#3a3a42] text-zinc-100 text-xs px-2.5 py-1.5 rounded-md border border-[#45454d] transition whitespace-nowrap" title="เลือกไฟล์ .OBJ ได้ทีละหลายไฟล์พร้อมกัน">
+        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+        <span>อัปโหลด .OBJ (หลายไฟล์ได้)</span>
+      </button>
+
+      <button id="importBaseTexBtn" class="hidden md:flex items-center gap-1.5 bg-[#2e2e33] hover:bg-[#3a3a42] text-zinc-200 text-xs px-2.5 py-1.5 rounded-md border border-[#3f3f46] transition whitespace-nowrap" title="นำเข้าภาพพื้นเท็กซ์เจอร์เดิมจากเกม (.png/.jpg) มาวางแต่งต่อ">
+        <i data-lucide="image" class="w-3.5 h-3.5"></i>
+        <span>นำเข้าภาพพื้น</span>
+      </button>
+
+      <label class="hidden lg:flex items-center gap-1.5 bg-[#2e2e33] text-zinc-300 text-xs px-2 py-1.5 rounded-md border border-[#3f3f46] cursor-pointer whitespace-nowrap" title="กลับด้านแนวตั้งหากลายจาก OpenIV กลับหัว">
+        <input id="flipYToggle" type="checkbox" checked class="accent-[#0d99ff]" />
+        <span>Flip Y</span>
+      </label>
+
+      <select id="exportSizeSelect" title="ขนาดไฟล์ Export PNG" class="hidden sm:block bg-[#2e2e33] text-zinc-200 text-xs rounded-md px-2 py-1.5 border border-[#3f3f46] outline-none cursor-pointer">
+        <option value="512">512×512 (GTA SA)</option>
+        <option value="1024" selected>1024×1024 (มาตรฐาน)</option>
+        <option value="2048">2048×2048 (FiveM HD)</option>
+      </select>
+
+      <button id="saveProjectBtn" class="flex items-center gap-1 bg-[#2e2e33] hover:bg-[#3a3a42] text-zinc-100 text-xs px-2.5 py-1.5 rounded-md border border-[#45454d] transition whitespace-nowrap" title="เซฟโปรเจกต์ทั้งหมดเป็นไฟล์ .json เพื่อกลับมาแก้ทีหลัง">
+        <i data-lucide="save" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span class="hidden sm:inline">เซฟ .JSON</span>
+      </button>
+
+      <button id="loadProjectBtn" class="flex items-center gap-1 bg-[#2e2e33] hover:bg-[#3a3a42] text-zinc-100 text-xs px-2.5 py-1.5 rounded-md border border-[#45454d] transition whitespace-nowrap" title="เปิดไฟล์โปรเจกต์ .json กลับเข้ามาแก้ไขต่อ">
+        <i data-lucide="folder-open" class="w-3.5 h-3.5 text-amber-400"></i>
+        <span class="hidden sm:inline">เปิด .JSON</span>
+      </button>
+
+      <button id="exportPngBtn" class="flex items-center gap-1.5 bg-[#0d99ff] hover:bg-[#0b84de] text-white text-xs font-medium px-2.5 py-1.5 rounded-md transition shadow-sm whitespace-nowrap" title="บันทึก PNG เฉพาะชิ้นส่วนที่เลือก">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span>Export PNG</span>
+      </button>
+
+      <button id="exportAllPngBtn" class="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium px-2.5 py-1.5 rounded-md transition shadow-sm whitespace-nowrap" title="บันทึก PNG แยกไฟล์ครบทุกชิ้นส่วนในคลังพร้อมกัน">
+        <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i>
+        <span>Export ทุกชิ้น</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- FiveM Outfit Slots Strip (Multi-Component Wardrobe) -->
+  <div class="bg-[#1e1e23] border-b border-[#34343a] px-3 py-1.5 flex items-center gap-2 overflow-x-auto shrink-0 scrollbar-thin">
+    <div class="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 shrink-0 pr-1 border-r border-[#38383d]">
+      <i data-lucide="layers" class="w-3.5 h-3.5 text-[#0d99ff]"></i>
+      <span>คลังชิ้นส่วน FiveM:</span>
+    </div>
+    <div id="slotListBar" class="flex items-center gap-1.5 shrink-0">
+      <!-- Populated dynamically with every uploaded .OBJ / preset slot -->
+    </div>
+    <button id="addSlotQuickBtn" class="flex items-center gap-1 px-2 py-1 rounded-md border border-dashed border-[#4b5563] hover:border-[#0d99ff] text-[11px] text-zinc-300 hover:text-white shrink-0 transition">
+      <i data-lucide="plus" class="w-3 h-3"></i>
+      <span>เพิ่มชุด/เกราะ .OBJ</span>
+    </button>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="desktop-grid flex flex-1 min-h-0 overflow-hidden">
+
+    <!-- Left Tool Rail -->
+    <aside class="w-12 bg-[#232327] border-r border-[#38383d] py-2 flex flex-col items-center gap-1 shrink-0 max-[980px]:flex-row max-[980px]:w-full max-[980px]:h-12 max-[980px]:border-r-0 max-[980px]:border-b max-[980px]:px-2 max-[980px]:overflow-x-auto">
+      <button class="tool-btn active" data-tool="select" title="เลือก / ย้าย / ย่อขยาย (V)">
+        <i data-lucide="mouse-pointer-2" class="w-4 h-4"></i>
+      </button>
+      <button class="tool-btn" data-tool="brush" title="แปรงระบายสี (B)">
+        <i data-lucide="paintbrush" class="w-4 h-4"></i>
+      </button>
+      <button class="tool-btn" data-tool="eraser" title="ยางลบชั้นวาด (E)">
+        <i data-lucide="eraser" class="w-4 h-4"></i>
+      </button>
+      <button class="tool-btn" data-tool="fillIsland" title="ถังสีทั้งชิ้น UV (G) — คลิกแขน/ตัว/ปก/กระเป๋า แยกสีกันได้">
+        <i data-lucide="paint-bucket" class="w-4 h-4"></i>
+      </button>
+      <button class="tool-btn" data-tool="fillTri" title="ถังสีทีละช่องสามเหลี่ยม UV (T) — คลิกหรือลากระบายทีละช่อง">
+        <i data-lucide="grid-2x2-plus" class="w-4 h-4"></i>
+      </button>
+      <div class="w-6 h-px bg-[#38383d] my-1 max-[980px]:w-px max-[980px]:h-6 max-[980px]:my-0 max-[980px]:mx-1"></div>
+      <button id="addLogoBtn" class="tool-btn" title="เพิ่มโลโก้ / รูปภาพ PNG">
+        <i data-lucide="image-plus" class="w-4 h-4"></i>
+      </button>
+      <button id="addTextBtn" class="tool-btn" title="เพิ่มข้อความ">
+        <i data-lucide="type" class="w-4 h-4"></i>
+      </button>
+      <div class="w-6 h-px bg-[#38383d] my-1 max-[980px]:w-px max-[980px]:h-6 max-[980px]:my-0 max-[980px]:mx-1"></div>
+      <button id="undoBtn" class="tool-btn" title="ย้อนกลับ (Ctrl+Z)">
+        <i data-lucide="undo-2" class="w-4 h-4"></i>
+      </button>
+      <button id="redoBtn" class="tool-btn" title="ทำซ้ำ (Ctrl+Y)">
+        <i data-lucide="redo-2" class="w-4 h-4"></i>
+      </button>
+
+      <!-- Bottom Quick Foreground Color -->
+      <div class="mt-auto flex flex-col items-center gap-1.5 pb-1 max-[980px]:mt-0 max-[980px]:ml-auto max-[980px]:flex-row max-[980px]:pb-0">
+        <input id="brushColorInput" type="color" value="#111827" class="w-7 h-7" title="สีแปรง" />
+      </div>
+    </aside>
+
+    <!-- Center Dual Split Viewports (3D Model + 2D UV Map) -->
+    <main class="flex-1 flex flex-col min-w-0 min-h-0 bg-[#1a1a1d]">
+
+      <!-- Sub-header: View Mode Switch + Brush Bar -->
+      <div class="h-9 bg-[#26262b] border-b border-[#38383d] px-3 flex items-center justify-between gap-3 shrink-0 overflow-x-auto">
+        <div class="flex items-center gap-1 text-[11px] shrink-0">
+          <button data-layout="split" class="layout-btn px-2 py-1 rounded bg-[#0d99ff] text-white font-medium">คู่กัน (3D + UV)</button>
+          <button data-layout="3d" class="layout-btn px-2 py-1 rounded text-zinc-300 hover:bg-[#38383f]">3D อย่างเดียว</button>
+          <button data-layout="uv" class="layout-btn px-2 py-1 rounded text-zinc-300 hover:bg-[#38383f]">UV อย่างเดียว</button>
+        </div>
+
+        <!-- Contextual Brush / Tool Bar -->
+        <div id="brushBar" class="hidden items-center gap-2 text-[11px] text-zinc-300 shrink-0">
+          <span>ขนาดแปรง:</span>
+          <input id="brushSizeInput" type="range" min="2" max="120" value="18" class="w-24" />
+          <span id="brushSizeLabel" class="w-7 text-right font-mono">18</span>
+          <button id="clearPaintBtn" class="ml-2 px-2 py-0.5 rounded bg-zinc-700 hover:bg-zinc-600 text-zinc-100">ล้างสีที่วาด</button>
+        </div>
+
+        <div id="fillBar" class="hidden items-center gap-1.5 text-[11px] text-zinc-200 shrink-0">
+          <span id="fillModeLabel" class="text-[#38bdf8] font-medium">โหมด: เทสีทั้งชิ้น UV</span>
+          <span class="text-zinc-500">|</span>
+          <span>สี:</span>
+          <input id="fillColorQuick" type="color" value="#1e293b" class="w-6 h-5" />
+          <button class="fill-swatch w-4 h-4 rounded-sm border border-zinc-500" data-color="#f4f4f5" style="background:#f4f4f5" title="ขาว"></button>
+          <button class="fill-swatch w-4 h-4 rounded-sm border border-zinc-500" data-color="#18181b" style="background:#18181b" title="ดำ"></button>
+          <button class="fill-swatch w-4 h-4 rounded-sm border border-zinc-500" data-color="#1e3a8a" style="background:#1e3a8a" title="น้ำเงินเข้ม"></button>
+          <button class="fill-swatch w-4 h-4 rounded-sm border border-zinc-500" data-color="#dc2626" style="background:#dc2626" title="แดง"></button>
+          <button class="fill-swatch w-4 h-4 rounded-sm border border-zinc-500" data-color="#eab308" style="background:#eab308" title="เหลืองทอง"></button>
+          <button class="fill-swatch w-4 h-4 rounded-sm border border-zinc-500" data-color="#059669" style="background:#059669" title="เขียว"></button>
+          <button id="clearFillBtn" class="ml-1 px-2 py-0.5 rounded bg-zinc-700 hover:bg-zinc-600 text-zinc-100 text-[10px]">ล้างสี</button>
+        </div>
+
+        <div class="hidden sm:flex items-center gap-2 text-[11px] text-zinc-400 shrink-0">
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span>ลากไฟล์ .OBJ มาวางในช่อง 3D ได้เลย</span>
+        </div>
+      </div>
+
+      <!-- Dual Panes -->
+      <div id="viewportContainer" class="flex-1 grid grid-cols-1 md:grid-cols-2 min-h-0 overflow-hidden">
+
+        <!-- PANE 1: 3D Preview -->
+        <section id="pane3d" class="viewport-pane relative flex flex-col min-w-0 min-h-0 border-r border-[#38383d] overflow-hidden">
+          <div class="h-7 bg-[#222226] border-b border-[#34343a] px-2.5 flex items-center justify-between text-[11px] shrink-0">
+            <div class="flex items-center gap-1.5 text-zinc-200 font-medium truncate">
+              <i data-lucide="box" class="w-3.5 h-3.5 text-[#0d99ff] shrink-0"></i>
+              <span class="truncate">1. โมเดล 3D สด (แสดงซ้อนทุกชิ้นที่เปิดตาไว้)</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="toggleBgBtn" class="px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-300 text-[10px]" title="สลับพื้นหลังตารางหมากรุก/สีเข้ม">BG</button>
+              <button id="normalizeToggleBtn" class="px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-200 text-[10px]" title="เปิด/ปิดการจัดกึ่งกลางอัตโนมัติ (ปิดเมื่อต้องการให้ชุดหลายชิ้นอยู่ตรงตำแหน่งจริงบนตัวละคร)">จัดกึ่งกลาง</button>
+              <button data-cam="front" class="cam-btn px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">หน้า</button>
+              <button data-cam="back" class="cam-btn px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">หลัง</button>
+              <button data-cam="left" class="cam-btn px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">ซ้าย</button>
+              <button data-cam="right" class="cam-btn px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">ขวา</button>
+              <button data-cam="reset" class="cam-btn px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">รีเซ็ต</button>
+            </div>
+          </div>
+
+          <div id="threeContainer" class="relative flex-1 min-h-0 checkerboard-light cursor-grab active:cursor-grabbing overflow-hidden">
+            <div class="pointer-events-none absolute bottom-2 left-2 bg-black/55 backdrop-blur-sm text-zinc-200 text-[10px] px-2 py-1 rounded">
+              ลากซ้าย: หมุน • ลากขวา/Shift+ลาก: เลื่อน • ลูกกลิ้ง: ซูม
+            </div>
+            <div id="meshStatsBadge" class="pointer-events-none absolute top-2 left-2 bg-black/55 backdrop-blur-sm text-zinc-200 text-[10px] px-2 py-0.5 rounded font-mono">
+              Triangles: --
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 2: 2D UV Map Editor -->
+        <section id="paneUv" class="viewport-pane relative flex flex-col min-w-0 min-h-0 overflow-hidden bg-[#1e1e22]">
+          <div class="h-7 bg-[#222226] border-b border-[#34343a] px-2.5 flex items-center justify-between text-[11px] shrink-0">
+            <div class="flex items-center gap-1.5 text-zinc-200 font-medium truncate">
+              <i data-lucide="grid" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>
+              <span id="uvPaneTitle" class="truncate">2. แผ่น UV: jbib_suit_preset.obj</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <label class="flex items-center gap-1 text-[10px] text-zinc-300 cursor-pointer">
+                <input id="uvToggleQuick" type="checkbox" checked class="accent-[#0d99ff]" />
+                <span>เส้น UV</span>
+              </label>
+              <button id="uvZoomOut" class="px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">-</button>
+              <span id="uvZoomLabel" class="text-[10px] font-mono text-zinc-300 w-9 text-center">100%</span>
+              <button id="uvZoomIn" class="px-1.5 py-0.5 rounded bg-[#323238] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">+</button>
+            </div>
+          </div>
+
+          <div id="uvScrollHost" class="relative flex-1 min-h-0 overflow-auto flex items-center justify-center p-4 bg-[#19191c]">
+            <div id="uvStage" class="relative shadow-2xl border border-[#45454d] checkerboard shrink-0" style="width: 420px; height: 420px;">
+              <canvas id="editorCanvas" width="1024" height="1024" class="w-full h-full block"></canvas>
+              <canvas id="uvOverlayCanvas" width="1024" height="1024" class="w-full h-full block absolute inset-0 pointer-events-none"></canvas>
+              <canvas id="uiOverlayCanvas" width="1024" height="1024" class="w-full h-full block absolute inset-0 pointer-events-none"></canvas>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- Right Inspector & Layers Panel -->
+    <aside class="right-panel w-72 bg-[#232327] border-l border-[#38383d] flex flex-col min-h-0 shrink-0">
+
+      <!-- Active Slot Quick Info + Base Color -->
+      <div class="p-3 border-b border-[#34343a] space-y-2.5 shrink-0">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">ชิ้นส่วนที่กำลังแก้</span>
+          <button id="deleteActiveSlotBtn" class="text-[10px] text-red-300 hover:text-red-200 hover:underline hidden">ลบชิ้นส่วนนี้</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="activeSlotCatBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0d99ff]/20 text-[#38bdf8] border border-[#0d99ff]/40 shrink-0">jbib</span>
+          <span id="activeSlotNameText" class="text-xs text-zinc-100 truncate font-medium">ชุดสูทตัวอย่าง</span>
+        </div>
+
+        <div class="pt-1 border-t border-[#34343a] flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">สีพื้นชิ้นนี้ (Base Color)</span>
+          <input id="baseColorInput" type="color" value="#f4f4f5" class="w-7 h-6" />
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button class="swatch-btn w-6 h-6 rounded border border-zinc-500" data-color="#f4f4f5" style="background:#f4f4f5" title="ขาว"></button>
+          <button class="swatch-btn w-6 h-6 rounded border border-zinc-500" data-color="#18181b" style="background:#18181b" title="ดำ"></button>
+          <button class="swatch-btn w-6 h-6 rounded border border-zinc-500" data-color="#1e293b" style="background:#1e293b" title="กรมท่า"></button>
+          <button class="swatch-btn w-6 h-6 rounded border border-zinc-500" data-color="#7f1d1d" style="background:#7f1d1d" title="แดงเบอร์กันดี"></button>
+          <button class="swatch-btn w-6 h-6 rounded border border-zinc-500" data-color="#3f3f46" style="background:#3f3f46" title="เทาเข้ม"></button>
+          <button class="swatch-btn w-6 h-6 rounded border border-zinc-500" data-color="#065f46" style="background:#065f46" title="เขียวมรกต"></button>
+          <button class="swatch-btn w-6 h-6 rounded border border-zinc-500" data-color="#4b5563" style="background:#4b5563" title="เทาเกราะ"></button>
+          <button class="swatch-btn w-6 h-6 rounded border border-zinc-500" data-color="#365314" style="background:#365314" title="เขียวทหาร"></button>
+        </div>
+
+        <div class="pt-1 border-t border-[#34343a] space-y-1.5">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-zinc-300 font-medium">เส้น UV Overlays</span>
+            <select id="uvColorSelect" class="bg-[#2e2e33] text-zinc-200 text-[10px] rounded px-1.5 py-0.5 border border-[#45454d]">
+              <option value="#000000" selected>สีดำ</option>
+              <option value="#22c55e">สีเขียว</option>
+              <option value="#0d99ff">สีฟ้า</option>
+              <option value="#ffffff">สีขาว</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2 text-[10px] text-zinc-400">
+            <span>ความเข้มเส้น</span>
+            <input id="uvOpacityInput" type="range" min="10" max="100" value="65" class="flex-1" />
+            <span id="uvOpacityLabel" class="w-8 text-right font-mono">65%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Properties of Selected Layer -->
+      <div class="p-3 border-b border-[#34343a] space-y-2 shrink-0 overflow-y-auto max-h-56 scrollbar-thin">
+        <div class="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">คุณสมบัติเลเยอร์ที่เลือก</div>
+        <div id="propsEmpty" class="text-[11px] text-zinc-500 py-1">คลิกเลือกโลโก้หรือข้อความบนแผ่น UV หรือในรายการ Layers เพื่อปรับแต่ง</div>
+
+        <div id="propsForm" class="hidden space-y-2 text-[11px]">
+          <div id="textPropGroup" class="hidden space-y-1.5">
+            <label class="block text-zinc-400">ข้อความ</label>
+            <input id="propText" type="text" class="w-full bg-[#1b1b1f] border border-[#3f3f46] rounded px-2 py-1 text-zinc-100 outline-none focus:border-[#0d99ff]" />
+            <div class="flex items-center gap-2">
+              <div class="flex-1">
+                <label class="block text-zinc-400 mb-0.5">สีข้อความ</label>
+                <input id="propTextColor" type="color" class="w-full h-7" />
+              </div>
+              <div class="flex-1">
+                <label class="block text-zinc-400 mb-0.5">สีขอบ</label>
+                <input id="propStrokeColor" type="color" class="w-full h-7" />
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-zinc-400 w-12">ความหนาขอบ</span>
+              <input id="propStrokeWidth" type="range" min="0" max="16" value="0" class="flex-1" />
+              <span id="propStrokeWidthLabel" class="w-6 text-right font-mono">0</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="text-zinc-400 w-14">ขนาด</span>
+            <input id="propScale" type="range" min="10" max="300" value="100" class="flex-1" />
+            <span id="propScaleLabel" class="w-9 text-right font-mono">100%</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-zinc-400 w-14">หมุน</span>
+            <input id="propRotation" type="range" min="-180" max="180" value="0" class="flex-1" />
+            <span id="propRotationLabel" class="w-9 text-right font-mono">0°</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-zinc-400 w-14">โปร่งใส</span>
+            <input id="propOpacity" type="range" min="5" max="100" value="100" class="flex-1" />
+            <span id="propOpacityLabel" class="w-9 text-right font-mono">100%</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1 pt-1">
+            <button id="propCenterBtn" class="px-1.5 py-1 rounded bg-[#2f2f35] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">จัดกลาง</button>
+            <button id="propDupBtn" class="px-1.5 py-1 rounded bg-[#2f2f35] hover:bg-[#3f3f46] text-zinc-200 text-[10px]">คัดลอก</button>
+            <button id="propDeleteBtn" class="px-1.5 py-1 rounded bg-red-900/60 hover:bg-red-800/80 text-red-100 text-[10px]">ลบ</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Layers List -->
+      <div class="flex-1 flex flex-col min-h-0">
+        <div class="px-3 py-2 border-b border-[#34343a] flex items-center justify-between shrink-0">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Layers (ของชิ้นที่เลือก)</span>
+          <div class="flex items-center gap-1">
+            <button id="layerAddLogoMini" class="p-1 rounded hover:bg-[#38383f] text-zinc-300" title="เพิ่มโลโก้">
+              <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="layerAddTextMini" class="p-1 rounded hover:bg-[#38383f] text-zinc-300" title="เพิ่มข้อความ">
+              <i data-lucide="type" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="layersList" class="flex-1 overflow-y-auto p-2 space-y-1 scrollbar-thin">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="p-2.5 bg-[#1d1d20] border-t border-[#34343a] text-[10px] text-zinc-400 leading-relaxed shrink-0">
+          อัปโหลด <strong class="text-zinc-200">jbib / task(เกราะ) / lowr / berd</strong> ได้พร้อมกัน กดสลับชิ้นที่แถบด้านบน และกด <strong class="text-zinc-200">Export PNG</strong> เพื่อบันทึกเฉพาะลายผ้าของชิ้นที่เลือก
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 bg-[#111827] border border-[#38383d] text-zinc-100 text-xs px-4 py-2 rounded-lg shadow-xl opacity-0 transition-opacity duration-200 z-50">
+  </div>
+
+  <script>
+    // =========================================================================
+    // FIVEM CATEGORY METADATA & AUTO-DETECTION
+    // =========================================================================
+    const FIVEM_CATEGORIES = {
+      jbib:   { label: 'เสื้อ/สูท', color: '#38bdf8' },
+      task:   { label: 'เกราะ', color: '#f59e0b' },
+      accs:   { label: 'เสื้อใน', color: '#a78bfa' },
+      lowr:   { label: 'กางเกง', color: '#34d399' },
+      berd:   { label: 'หน้ากาก', color: '#f472b6' },
+      feet:   { label: 'รองเท้า', color: '#fb923c' },
+      hand:   { label: 'กระเป๋า', color: '#c084fc' },
+      teef:   { label: 'ประดับ', color: '#22d3ee' },
+      p_head: { label: 'หมวก/พร็อพ', color: '#facc15' },
+      other:  { label: 'อื่นๆ', color: '#94a3b8' }
+    };
+
+    function detectCategoryFromFilename(filename) {
+      const n = (filename || '').toLowerCase();
+      if (n.startsWith('jbib') || n.includes('suit') || n.includes('jacket') || n.includes('shirt') || n.includes('uppr')) return 'jbib';
+      if (n.startsWith('task') || n.includes('vest') || n.includes('armor') || n.includes('kevlar')) return 'task';
+      if (n.startsWith('accs') || n.includes('under')) return 'accs';
+      if (n.startsWith('lowr') || n.includes('pant') || n.includes('jean')) return 'lowr';
+      if (n.startsWith('berd') || n.includes('mask')) return 'berd';
+      if (n.startsWith('feet') || n.includes('shoe') || n.includes('boot')) return 'feet';
+      if (n.startsWith('hand') || n.includes('bag') || n.includes('pack')) return 'hand';
+      if (n.startsWith('teef') || n.includes('tie') || n.includes('scarf') || n.includes('chain')) return 'teef';
+      if (n.startsWith('p_head') || n.startsWith('p_eyes') || n.includes('hat') || n.includes('helmet') || n.includes('cap')) return 'p_head';
+      return 'other';
+    }
+
+    // =========================================================================
+    // GLOBAL STATE (MULTI-SLOT ARCHITECTURE)
+    // =========================================================================
+    const TEX_SIZE = 1024;
+    let activeTool = 'select'; // 'select' | 'brush' | 'eraser' | 'fillIsland' | 'fillTri'
+    let hoverTriIdx = -1;
+    let hoverIslandIdx = -1;
+    let showUvOverlay = true;
+    let uvColor = '#000000';
+    let uvOpacity = 0.65;
+    let uvZoom = 100;
+    let light3dBg = true;
+    let flipY = true;
+    let normalizeModels = true;
+
+    let slots = []; // Each slot owns its own 3D mesh group, material, canvas, layers, UV tris, history!
+    let activeSlotId = null;
+    let nextSlotId = 1;
+    let nextLayerId = 1;
+
+    // Visible 2D DOM canvases
+    const editorCanvas = document.getElementById('editorCanvas');
+    const editorCtx = editorCanvas.getContext('2d');
+    const uvOverlayCanvas = document.getElementById('uvOverlayCanvas');
+    const uvOverlayCtx = uvOverlayCanvas.getContext('2d');
+    const uiOverlayCanvas = document.getElementById('uiOverlayCanvas');
+    const uiOverlayCtx = uiOverlayCanvas.getContext('2d');
+
+    function getActiveSlot() {
+      return slots.find(s => s.id === activeSlotId) || slots[0] || null;
+    }
+
+    // =========================================================================
+    // TOAST HELPER
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2800);
+    }
+
+    // =========================================================================
+    // THREE.JS SCENE SETUP
+    // =========================================================================
+    const threeContainer = document.getElementById('threeContainer');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    threeContainer.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.75);
+    keyLight.position.set(2.5, 4, 3.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.35);
+    rimLight.position.set(-3, 2, -3);
+    scene.add(rimLight);
+
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(6, 6),
+      new THREE.ShadowMaterial({ opacity: 0.14 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.95;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+
+    const wardrobeRoot = new THREE.Group();
+    scene.add(wardrobeRoot);
+
+    // Orbit Camera
+    const orbit = {
+      theta: 0.18,
+      phi: 1.45,
+      radius: 3.1,
+      target: new THREE.Vector3(0, 0.05, 0),
+      dragging: false,
+      panning: false,
+      lastX: 0,
+      lastY: 0
+    };
+
+    function updateCameraPosition() {
+      orbit.phi = Math.max(0.15, Math.min(Math.PI - 0.15, orbit.phi));
+      camera.position.x = orbit.target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta);
+      camera.position.y = orbit.target.y + orbit.radius * Math.cos(orbit.phi);
+      camera.position.z = orbit.target.z + orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta);
+      camera.lookAt(orbit.target);
+    }
+    updateCameraPosition();
+
+    renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+    renderer.domElement.addEventListener('pointerdown', e => {
+      orbit.dragging = true;
+      orbit.panning = (e.button === 2 || e.shiftKey);
+      orbit.lastX = e.clientX;
+      orbit.lastY = e.clientY;
+      renderer.domElement.setPointerCapture(e.pointerId);
+    });
+    renderer.domElement.addEventListener('pointermove', e => {
+      if (!orbit.dragging) return;
+      const dx = e.clientX - orbit.lastX;
+      const dy = e.clientY - orbit.lastY;
+      orbit.lastX = e.clientX;
+      orbit.lastY = e.clientY;
+      if (orbit.panning) {
+        const panSpeed = orbit.radius * 0.002;
+        const right = new THREE.Vector3().subVectors(camera.position, orbit.target).cross(new THREE.Vector3(0, 1, 0)).normalize();
+        orbit.target.addScaledVector(right, dx * panSpeed);
+        orbit.target.y += dy * panSpeed;
+      } else {
+        orbit.theta -= dx * 0.008;
+        orbit.phi -= dy * 0.008;
+      }
+      updateCameraPosition();
+    });
+    renderer.domElement.addEventListener('pointerup', () => { orbit.dragging = false; });
+    renderer.domElement.addEventListener('wheel', e => {
+      e.preventDefault();
+      orbit.radius = Math.max(0.7, Math.min(10, orbit.radius + e.deltaY * 0.0025));
+      updateCameraPosition();
+    }, { passive: false });
+
+    function setCameraPreset(preset) {
+      orbit.target.set(0, 0.05, 0);
+      orbit.radius = 3.1;
+      if (preset === 'front') { orbit.theta = 0; orbit.phi = 1.48; }
+      else if (preset === 'back') { orbit.theta = Math.PI; orbit.phi = 1.48; }
+      else if (preset === 'left') { orbit.theta = -Math.PI / 2; orbit.phi = 1.48; }
+      else if (preset === 'right') { orbit.theta = Math.PI / 2; orbit.phi = 1.48; }
+      else { orbit.theta = 0.18; orbit.phi = 1.45; }
+      updateCameraPosition();
+    }
+
+    function resizeThree() {
+      const w = threeContainer.clientWidth || 300;
+      const h = threeContainer.clientHeight || 300;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', resizeThree);
+
+    let animFrameId = null;
+    function animate() {
+      animFrameId = requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+
+    // Re-frame wardrobeGroup based on normalizeModels setting
+    function applyWardrobeFraming() {
+      const visibleGroups = slots.filter(s => s.visible).map(s => s.group);
+      if (visibleGroups.length === 0) return;
+
+      // Reset scale/pos on each uploaded raw mesh group before computing
+      if (normalizeModels) {
+        for (const s of slots) {
+          if (s.rawBounds) {
+            const { center, maxDim } = s.rawBounds;
+            const sc = 1.65 / (maxDim || 1);
+            s.group.scale.set(sc, sc, sc);
+            s.group.position.set(-center.x * sc, -center.y * sc, -center.z * sc);
+          } else {
+            s.group.scale.set(1, 1, 1);
+            s.group.position.set(0, 0, 0);
+          }
+        }
+      } else {
+        // Keep real GTA/FiveM relative coordinates so stacked items (suit + armor + pants) align!
+        const realUploaded = slots.filter(s => s.rawBounds && s.visible);
+        if (realUploaded.length > 0) {
+          const union = new THREE.Box3();
+          for (const s of realUploaded) {
+            union.expandByPoint(s.rawBounds.min);
+            union.expandByPoint(s.rawBounds.max);
+          }
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          union.getSize(size);
+          union.getCenter(center);
+          const sc = 1.65 / (Math.max(size.x, size.y, size.z) || 1);
+          for (const s of slots) {
+            if (s.rawBounds) {
+              s.group.scale.set(sc, sc, sc);
+              s.group.position.set(-center.x * sc, -center.y * sc, -center.z * sc);
+            }
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // BUILT-IN SAMPLE PRESETS (SO APP OPENS IMMEDIATELY USABLE)
+    // =========================================================================
+    function buildUvPart(posArray, uvArray, idxArray) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(posArray, 3));
+      geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvArray, 2));
+      geom.setIndex(idxArray);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    function createCylinderSleeve(side, uMin, uMax, vMin, vMax) {
+      const segU = 14, segV = 10;
+      const positions = [], uvs = [], indices = [];
+      const sx = side * 0.44, sy = 0.56, dirX = side * 0.54, dirY = -0.78, len = 1.05;
+      for (let iv = 0; iv <= segV; iv++) {
+        const t = iv / segV;
+        const r = 0.145 * (1 - t * 0.34);
+        const cx = sx + dirX * t * len * 0.92;
+        const cy = sy + dirY * t * len * 0.92;
+        const cz = 0.02 * Math.sin(t * Math.PI);
+        const lenD = Math.hypot(dirX, dirY);
+        const nx = -dirY / lenD, ny = dirX / lenD;
+        for (let iu = 0; iu <= segU; iu++) {
+          const s = iu / segU;
+          const ang = s * Math.PI * 2;
+          positions.push(cx + Math.cos(ang) * r * nx, cy + Math.cos(ang) * r * ny, cz + Math.sin(ang) * r * 1.08);
+          uvs.push(uMin + s * (uMax - uMin), vMin + (1 - t) * (vMax - vMin));
+        }
+      }
+      for (let iv = 0; iv < segV; iv++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = iv * (segU + 1) + iu, b = a + 1, c = (iv + 1) * (segU + 1) + iu, d = c + 1;
+          indices.push(a, b, d, a, d, c);
+        }
+      }
+      return buildUvPart(positions, uvs, indices);
+    }
+
+    function createSuitPresetGeometry(mat) {
+      const group = new THREE.Group();
+      const segX = 24, segY = 18;
+      const positions = [], uvs = [], indices = [];
+      for (let iy = 0; iy <= segY; iy++) {
+        const v = iy / segY;
+        const y = -0.68 + v * 1.4;
+        const waist = 1 - 0.14 * Math.sin(v * Math.PI * 0.92);
+        const flare = v > 0.75 ? 1 + (v - 0.75) * 0.55 : 1;
+        const rx = 0.43 * waist * flare, rz = 0.24 * waist;
+        for (let ix = 0; ix <= segX; ix++) {
+          const u = ix / segX;
+          const startAng = 0.23 * (1 - v * 0.25);
+          const ang = startAng + u * (Math.PI * 2 - startAng * 2);
+          let yy = y;
+          if (v > 0.84) yy -= Math.max(0, Math.cos(ang)) * 0.08;
+          positions.push(Math.sin(ang) * rx, yy, Math.cos(ang) * rz);
+          uvs.push(0.04 + u * 0.92, 0.03 + v * 0.52);
+        }
+      }
+      for (let iy = 0; iy < segY; iy++) {
+        for (let ix = 0; ix < segX; ix++) {
+          const a = iy * (segX + 1) + ix, b = a + 1, c = (iy + 1) * (segX + 1) + ix, d = c + 1;
+          indices.push(a, d, b, a, c, d);
+        }
+      }
+      const torso = new THREE.Mesh(buildUvPart(positions, uvs, indices), mat);
+      torso.castShadow = true; torso.receiveShadow = true;
+      const leftS = new THREE.Mesh(createCylinderSleeve(-1, 0.04, 0.48, 0.68, 0.96), mat);
+      const rightS = new THREE.Mesh(createCylinderSleeve(1, 0.52, 0.96, 0.68, 0.96), mat);
+      leftS.castShadow = true; rightS.castShadow = true;
+      group.add(torso, leftS, rightS);
+      return group;
+    }
+
+    function createVestPresetGeometry(mat) {
+      const group = new THREE.Group();
+      const segX = 20, segY = 12;
+      const positions = [], uvs = [], indices = [];
+      for (let iy = 0; iy <= segY; iy++) {
+        const v = iy / segY;
+        const y = -0.35 + v * 0.78;
+        const rx = 0.45 * (v > 0.82 ? 0.85 : 1.0);
+        const rz = 0.285 * (v > 0.82 ? 0.88 : 1.0);
+        for (let ix = 0; ix <= segX; ix++) {
+          const u = ix / segX;
+          const ang = u * Math.PI * 2;
+          let yy = y;
+          // Front/back neck cutout for tactical armor vest look
+          if (v > 0.78 && Math.abs(Math.sin(ang)) < 0.45) {
+            yy -= (1 - Math.abs(Math.sin(ang)) / 0.45) * 0.14;
+          }
+          positions.push(Math.sin(ang) * rx, yy, Math.cos(ang) * rz);
+          uvs.push(0.05 + u * 0.9, 0.15 + v * 0.7);
+        }
+      }
+      for (let iy = 0; iy < segY; iy++) {
+        for (let ix = 0; ix < segX; ix++) {
+          const a = iy * (segX + 1) + ix, b = a + 1, c = (iy + 1) * (segX + 1) + ix, d = c + 1;
+          indices.push(a, d, b, a, c, d);
+        }
+      }
+      const vestMesh = new THREE.Mesh(buildUvPart(positions, uvs, indices), mat);
+      vestMesh.castShadow = true; vestMesh.receiveShadow = true;
+      group.add(vestMesh);
+      return group;
+    }
+
+    // =========================================================================
+    // LIGHTWEIGHT BUILT-IN .OBJ PARSER
+    // =========================================================================
+    function parseObjToRawMesh(objText, material) {
+      const vertices = [], uvs = [], normals = [];
+      const outPos = [], outUv = [], outNorm = [];
+      const lines = objText.split(/\r?\n/);
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line || line[0] === '#') continue;
+        const parts = line.split(/\s+/);
+        const cmd = parts[0];
+
+        if (cmd === 'v' && parts.length >= 4) {
+          vertices.push(parseFloat(parts[1]), parseFloat(parts[2]), parseFloat(parts[3]));
+        } else if (cmd === 'vt' && parts.length >= 3) {
+          uvs.push(parseFloat(parts[1]), parseFloat(parts[2]));
+        } else if (cmd === 'vn' && parts.length >= 4) {
+          normals.push(parseFloat(parts[1]), parseFloat(parts[2]), parseFloat(parts[3]));
+        } else if (cmd === 'f' && parts.length >= 4) {
+          for (let j = 2; j < parts.length - 1; j++) {
+            const tri = [parts[1], parts[j], parts[j + 1]];
+            for (const token of tri) {
+              const segs = token.split('/');
+              let vi = parseInt(segs[0], 10);
+              if (vi < 0) vi = (vertices.length / 3) + vi; else vi -= 1;
+              outPos.push(vertices[vi * 3] || 0, vertices[vi * 3 + 1] || 0, vertices[vi * 3 + 2] || 0);
+              if (segs[1]) {
+                let ti = parseInt(segs[1], 10);
+                if (ti < 0) ti = (uvs.length / 2) + ti; else ti -= 1;
+                outUv.push(uvs[ti * 2] || 0, uvs[ti * 2 + 1] || 0);
+              } else {
+                outUv.push(0, 0);
+              }
+              if (segs[2]) {
+                let ni = parseInt(segs[2], 10);
+                if (ni < 0) ni = (normals.length / 3) + ni; else ni -= 1;
+                outNorm.push(normals[ni * 3] || 0, normals[ni * 3 + 1] || 0, normals[ni * 3 + 2] || 0);
+              }
+            }
+          }
+        }
+      }
+
+      if (outPos.length === 0) throw new Error('ไม่พบข้อมูลโพลีกอนในไฟล์ .OBJ นี้');
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+      geom.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+      if (outNorm.length === outPos.length) geom.setAttribute('normal', new THREE.Float32BufferAttribute(outNorm, 3));
+      else geom.computeVertexNormals();
+
+      geom.computeBoundingBox();
+      const box = geom.boundingBox;
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const mesh = new THREE.Mesh(geom, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      const group = new THREE.Group();
+      group.add(mesh);
+      return {
+        group,
+        rawBounds: {
+          min: box.min.clone(),
+          max: box.max.clone(),
+          center,
+          maxDim: Math.max(size.x, size.y, size.z) || 1
+        }
+      };
+    }
+
+    function extractUvTriangles(group, mat) {
+      const tris = [];
+      group.traverse(obj => {
+        if (!obj.isMesh || !obj.geometry || obj.material !== mat) return;
+        const g = obj.geometry;
+        const uvAttr = g.attributes.uv;
+        if (!uvAttr) return;
+        const idx = g.index;
+        if (idx) {
+          for (let i = 0; i < idx.count; i += 3) {
+            const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
+            tris.push([uvAttr.getX(a), uvAttr.getY(a), uvAttr.getX(b), uvAttr.getY(b), uvAttr.getX(c), uvAttr.getY(c)]);
+          }
+        } else {
+          for (let i = 0; i < uvAttr.count; i += 3) {
+            tris.push([uvAttr.getX(i), uvAttr.getY(i), uvAttr.getX(i + 1), uvAttr.getY(i + 1), uvAttr.getX(i + 2), uvAttr.getY(i + 2)]);
+          }
+        }
+      });
+      return tris;
+    }
+
+    // Fast Union-Find to detect separate UV islands (left sleeve, right sleeve, torso, collar, pocket, etc.)
+    function computeUvIslands(uvTris) {
+      const n = uvTris.length;
+      if (n === 0) return { triToIsland: [], islands: [] };
+      const parent = new Int32Array(n);
+      for (let i = 0; i < n; i++) parent[i] = i;
+
+      function find(x) {
+        while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+        return x;
+      }
+      function union(a, b) {
+        const ra = find(a), rb = find(b);
+        if (ra !== rb) parent[ra] = rb;
+      }
+
+      const vertMap = new Map();
+      const q = 5000;
+      for (let i = 0; i < n; i++) {
+        const t = uvTris[i];
+        const keys = [
+          `${Math.round(t[0] * q)},${Math.round(t[1] * q)}`,
+          `${Math.round(t[2] * q)},${Math.round(t[3] * q)}`,
+          `${Math.round(t[4] * q)},${Math.round(t[5] * q)}`
+        ];
+        for (const k of keys) {
+          const prev = vertMap.get(k);
+          if (prev !== undefined) union(i, prev);
+          else vertMap.set(k, i);
+        }
+      }
+
+      const rootToId = new Map();
+      const triToIsland = new Int32Array(n);
+      const islands = [];
+      for (let i = 0; i < n; i++) {
+        const r = find(i);
+        let id = rootToId.get(r);
+        if (id === undefined) {
+          id = islands.length;
+          rootToId.set(r, id);
+          islands.push([]);
+        }
+        triToIsland[i] = id;
+        islands[id].push(i);
+      }
+      return { triToIsland, islands };
+    }
+
+    function triToCanvasPts(t) {
+      return [
+        t[0] * TEX_SIZE, (flipY ? 1 - t[1] : t[1]) * TEX_SIZE,
+        t[2] * TEX_SIZE, (flipY ? 1 - t[3] : t[3]) * TEX_SIZE,
+        t[4] * TEX_SIZE, (flipY ? 1 - t[5] : t[5]) * TEX_SIZE
+      ];
+    }
+
+    function pointInTri(px, py, x0, y0, x1, y1, x2, y2) {
+      const d1 = (px - x1) * (y0 - y1) - (x0 - x1) * (py - y1);
+      const d2 = (px - x2) * (y1 - y2) - (x1 - x2) * (py - y2);
+      const d3 = (px - x0) * (y2 - y0) - (x2 - x0) * (py - y0);
+      const hasNeg = (d1 < 0) || (d2 < 0) || (d3 < 0);
+      const hasPos = (d1 > 0) || (d2 > 0) || (d3 > 0);
+      return !(hasNeg && hasPos);
+    }
+
+    function findHitTriangle(slot, px, py) {
+      if (!slot || !slot.uvTriangles) return -1;
+      for (let i = 0; i < slot.uvTriangles.length; i++) {
+        const p = triToCanvasPts(slot.uvTriangles[i]);
+        if (pointInTri(px, py, p[0], p[1], p[2], p[3], p[4], p[5])) return i;
+      }
+      return -1;
+    }
+
+    function fillTrianglesOnSlot(slot, triIndices, color) {
+      if (!slot || !triIndices || triIndices.length === 0) return;
+      const pctx = slot.paintCtx;
+      pctx.save();
+      pctx.fillStyle = color;
+      pctx.strokeStyle = color;
+      // 1.5px stroke bleeds seams slightly so 3D edges never show tiny gaps!
+      pctx.lineWidth = 1.6;
+      pctx.lineJoin = 'round';
+      pctx.beginPath();
+      for (const idx of triIndices) {
+        const t = slot.uvTriangles[idx];
+        if (!t) continue;
+        const p = triToCanvasPts(t);
+        pctx.moveTo(p[0], p[1]);
+        pctx.lineTo(p[2], p[3]);
+        pctx.lineTo(p[4], p[5]);
+        pctx.closePath();
+      }
+      pctx.fill();
+      pctx.stroke();
+      pctx.restore();
+      compositeSlot(slot);
+    }
+
+    // =========================================================================
+    // SLOT CREATION & MANAGEMENT
+    // =========================================================================
+    function createSlotRecord({ name, category, baseColor, buildMeshFn, isPreset = false, presetType = null, rawObjText = null, visible = true }) {
+      const paintCanvas = document.createElement('canvas');
+      paintCanvas.width = TEX_SIZE;
+      paintCanvas.height = TEX_SIZE;
+      const paintCtx = paintCanvas.getContext('2d');
+
+      const texCanvas = document.createElement('canvas');
+      texCanvas.width = TEX_SIZE;
+      texCanvas.height = TEX_SIZE;
+      const texCtx = texCanvas.getContext('2d');
+
+      const liveTexture = new THREE.CanvasTexture(texCanvas);
+      liveTexture.flipY = flipY;
+      liveTexture.encoding = THREE.sRGBEncoding;
+
+      const material = new THREE.MeshStandardMaterial({
+        map: liveTexture,
+        roughness: 0.72,
+        metalness: 0.05,
+        side: THREE.DoubleSide
+      });
+
+      const built = buildMeshFn(material);
+      const group = built.group || built;
+      const rawBounds = built.rawBounds || null;
+      group.visible = visible;
+      wardrobeRoot.add(group);
+
+      const uvTriangles = extractUvTriangles(group, material);
+      const uvIslandData = computeUvIslands(uvTriangles);
+
+      const slot = {
+        id: nextSlotId++,
+        name,
+        category: category || 'other',
+        isPreset,
+        presetType,
+        rawObjText,
+        visible,
+        baseColor: baseColor || '#f4f4f5',
+        baseBgImg: null,
+        paintCanvas,
+        paintCtx,
+        texCanvas,
+        texCtx,
+        liveTexture,
+        material,
+        group,
+        rawBounds,
+        uvTriangles,
+        triToIsland: uvIslandData.triToIsland,
+        islands: uvIslandData.islands,
+        layers: [],
+        selectedLayerId: null,
+        historyStack: [],
+        historyIndex: -1
+      };
+
+      slots.push(slot);
+      compositeSlot(slot);
+      saveSnapshot(slot);
+      return slot;
+    }
+
+    function activateSlot(slotId) {
+      const s = slots.find(x => x.id === slotId);
+      if (!s) return;
+      activeSlotId = s.id;
+      document.getElementById('activeModelLabel').textContent = s.name;
+      document.getElementById('uvPaneTitle').textContent = `2. แผ่น UV: ${s.name}`;
+      document.getElementById('activeSlotNameText').textContent = s.name;
+
+      const catMeta = FIVEM_CATEGORIES[s.category] || FIVEM_CATEGORIES.other;
+      const badge = document.getElementById('activeSlotCatBadge');
+      badge.textContent = s.category;
+      badge.style.color = catMeta.color;
+      badge.style.borderColor = catMeta.color + '66';
+      badge.style.backgroundColor = catMeta.color + '22';
+
+      document.getElementById('baseColorInput').value = s.baseColor;
+      document.getElementById('deleteActiveSlotBtn').classList.toggle('hidden', slots.length <= 1);
+      document.getElementById('meshStatsBadge').textContent = `Triangles: ${s.uvTriangles.length.toLocaleString()} • ชิ้น UV: ${s.islands.length} (${s.category})`;
+
+      renderSlotBar();
+      compositeSlot(s);
+      renderUvOverlay();
+      renderLayersPanel();
+      syncPropsPanel();
+    }
+
+    function renderSlotBar() {
+      const bar = document.getElementById('slotListBar');
+      bar.innerHTML = '';
+
+      for (const s of slots) {
+        const isActive = s.id === activeSlotId;
+        const meta = FIVEM_CATEGORIES[s.category] || FIVEM_CATEGORIES.other;
+        const pill = document.createElement('div');
+        pill.className = `flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] cursor-pointer transition shrink-0 ${
+          isActive
+            ? 'bg-[#0d99ff]/20 border-[#0d99ff] text-white'
+            : 'bg-[#28282e] border-[#38383f] text-zinc-300 hover:bg-[#32323a]'
+        }`;
+
+        pill.innerHTML = `
+          <button class="slot-eye p-0.5 rounded hover:bg-white/10" title="ซ่อน/แสดงชิ้นนี้ใน 3D">
+            <i data-lucide="${s.visible ? 'eye' : 'eye-off'}" class="w-3 h-3 ${s.visible ? 'text-emerald-400' : 'opacity-40'}"></i>
+          </button>
+          <span class="text-[9px] font-mono px-1 rounded" style="background:${meta.color}22;color:${meta.color}">${meta.label}</span>
+          <span class="max-w-[140px] truncate">${s.name}</span>
+        `;
+
+        pill.addEventListener('click', e => {
+          if (e.target.closest('.slot-eye')) {
+            s.visible = !s.visible;
+            s.group.visible = s.visible;
+            applyWardrobeFraming();
+            renderSlotBar();
+            return;
+          }
+          activateSlot(s.id);
+        });
+
+        bar.appendChild(pill);
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function removeSlot(slotId) {
+      if (slots.length <= 1) {
+        showToast('ต้องเหลืออย่างน้อย 1 ชิ้นส่วน');
+        return;
+      }
+      const idx = slots.findIndex(s => s.id === slotId);
+      if (idx === -1) return;
+      const target = slots[idx];
+      wardrobeRoot.remove(target.group);
+      slots.splice(idx, 1);
+      applyWardrobeFraming();
+      const next = slots[Math.max(0, idx - 1)];
+      activateSlot(next.id);
+      showToast(`ลบ "${target.name}" ออกจากคลังแล้ว`);
+    }
+
+    // =========================================================================
+    // UV WIREFRAME OVERLAY RENDERER
+    // =========================================================================
+    function renderUvOverlay() {
+      uvOverlayCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+      const slot = getActiveSlot();
+      if (!showUvOverlay || !slot || slot.uvTriangles.length === 0) return;
+
+      uvOverlayCtx.save();
+      uvOverlayCtx.strokeStyle = uvColor;
+      uvOverlayCtx.globalAlpha = uvOpacity;
+      uvOverlayCtx.lineWidth = slot.uvTriangles.length > 8000 ? 0.6 : 1.2;
+
+      uvOverlayCtx.beginPath();
+      for (let i = 0; i < slot.uvTriangles.length; i++) {
+        const t = slot.uvTriangles[i];
+        const x0 = t[0] * TEX_SIZE, y0 = (flipY ? 1 - t[1] : t[1]) * TEX_SIZE;
+        const x1 = t[2] * TEX_SIZE, y1 = (flipY ? 1 - t[3] : t[3]) * TEX_SIZE;
+        const x2 = t[4] * TEX_SIZE, y2 = (flipY ? 1 - t[5] : t[5]) * TEX_SIZE;
+        uvOverlayCtx.moveTo(x0, y0);
+        uvOverlayCtx.lineTo(x1, y1);
+        uvOverlayCtx.lineTo(x2, y2);
+        uvOverlayCtx.closePath();
+      }
+      uvOverlayCtx.stroke();
+      uvOverlayCtx.restore();
+    }
+
+    // =========================================================================
+    // LAYER COMPOSITING & REALTIME 3D SYNC
+    // =========================================================================
+    function getLayerBounds(layer) {
+      if (layer.type === 'logo' && layer.img) {
+        return { w: layer.baseW * layer.scale, h: layer.baseH * layer.scale };
+      } else if (layer.type === 'text') {
+        editorCtx.save();
+        editorCtx.font = `700 ${Math.round(layer.fontSize * layer.scale)}px Kanit, Inter, sans-serif`;
+        const m = editorCtx.measureText(layer.text || ' ');
+        editorCtx.restore();
+        return { w: Math.max(40, m.width + 16), h: Math.max(30, layer.fontSize * layer.scale * 1.25) };
+      }
+      return { w: 100, h: 100 };
+    }
+
+    function compositeSlot(slot) {
+      if (!slot) return;
+      const ctx = slot.texCtx;
+      ctx.save();
+      ctx.fillStyle = slot.baseColor;
+      ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+
+      // Original imported game texture image (if user imported one)
+      if (slot.baseBgImg) {
+        ctx.drawImage(slot.baseBgImg, 0, 0, TEX_SIZE, TEX_SIZE);
+      }
+
+      // Freehand paint layer
+      ctx.drawImage(slot.paintCanvas, 0, 0);
+
+      // Logo & Text layers
+      for (const layer of slot.layers) {
+        if (!layer.visible) continue;
+        ctx.save();
+        ctx.globalAlpha = layer.opacity;
+        ctx.translate(layer.x, layer.y);
+        ctx.rotate((layer.rotation * Math.PI) / 180);
+
+        if (layer.type === 'logo' && layer.img) {
+          const w = layer.baseW * layer.scale, h = layer.baseH * layer.scale;
+          ctx.drawImage(layer.img, -w / 2, -h / 2, w, h);
+        } else if (layer.type === 'text') {
+          const fSize = Math.round(layer.fontSize * layer.scale);
+          ctx.font = `700 ${fSize}px Kanit, Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          if (layer.strokeWidth > 0) {
+            ctx.strokeStyle = layer.strokeColor;
+            ctx.lineWidth = layer.strokeWidth * layer.scale;
+            ctx.lineJoin = 'round';
+            ctx.strokeText(layer.text, 0, 0);
+          }
+          ctx.fillStyle = layer.color;
+          ctx.fillText(layer.text, 0, 0);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+
+      slot.liveTexture.flipY = flipY;
+      slot.liveTexture.needsUpdate = true;
+
+      if (slot.id === activeSlotId) {
+        editorCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+        editorCtx.drawImage(slot.texCanvas, 0, 0);
+        renderSelectionBox();
+      }
+    }
+
+    function renderSelectionBox() {
+      uiOverlayCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+      const slot = getActiveSlot();
+      if (!slot) return;
+
+      // Highlight hovered UV island or single UV triangle when using Paint Bucket tools
+      if (activeTool === 'fillIsland' && hoverIslandIdx >= 0 && slot.islands[hoverIslandIdx]) {
+        const triList = slot.islands[hoverIslandIdx];
+        uiOverlayCtx.save();
+        uiOverlayCtx.fillStyle = 'rgba(13, 153, 255, 0.28)';
+        uiOverlayCtx.strokeStyle = '#38bdf8';
+        uiOverlayCtx.lineWidth = 1.5;
+        uiOverlayCtx.beginPath();
+        for (const ti of triList) {
+          const p = triToCanvasPts(slot.uvTriangles[ti]);
+          uiOverlayCtx.moveTo(p[0], p[1]);
+          uiOverlayCtx.lineTo(p[2], p[3]);
+          uiOverlayCtx.lineTo(p[4], p[5]);
+          uiOverlayCtx.closePath();
+        }
+        uiOverlayCtx.fill();
+        uiOverlayCtx.stroke();
+        uiOverlayCtx.restore();
+        return;
+      }
+      if (activeTool === 'fillTri' && hoverTriIdx >= 0 && slot.uvTriangles[hoverTriIdx]) {
+        const p = triToCanvasPts(slot.uvTriangles[hoverTriIdx]);
+        uiOverlayCtx.save();
+        uiOverlayCtx.fillStyle = 'rgba(13, 153, 255, 0.35)';
+        uiOverlayCtx.strokeStyle = '#38bdf8';
+        uiOverlayCtx.lineWidth = 3;
+        uiOverlayCtx.beginPath();
+        uiOverlayCtx.moveTo(p[0], p[1]);
+        uiOverlayCtx.lineTo(p[2], p[3]);
+        uiOverlayCtx.lineTo(p[4], p[5]);
+        uiOverlayCtx.closePath();
+        uiOverlayCtx.fill();
+        uiOverlayCtx.stroke();
+        uiOverlayCtx.restore();
+        return;
+      }
+
+      if (activeTool !== 'select' || slot.selectedLayerId === null) return;
+      const layer = slot.layers.find(l => l.id === slot.selectedLayerId);
+      if (!layer || !layer.visible) return;
+
+      const { w, h } = getLayerBounds(layer);
+      uiOverlayCtx.save();
+      uiOverlayCtx.translate(layer.x, layer.y);
+      uiOverlayCtx.rotate((layer.rotation * Math.PI) / 180);
+      uiOverlayCtx.strokeStyle = '#0d99ff';
+      uiOverlayCtx.lineWidth = 3;
+      uiOverlayCtx.setLineDash([8, 5]);
+      uiOverlayCtx.strokeRect(-w / 2, -h / 2, w, h);
+
+      uiOverlayCtx.setLineDash([]);
+      uiOverlayCtx.fillStyle = '#ffffff';
+      uiOverlayCtx.strokeStyle = '#0d99ff';
+      uiOverlayCtx.lineWidth = 3;
+      uiOverlayCtx.beginPath();
+      uiOverlayCtx.arc(w / 2, h / 2, 10, 0, Math.PI * 2);
+      uiOverlayCtx.fill();
+      uiOverlayCtx.stroke();
+      uiOverlayCtx.restore();
+    }
+
+    // =========================================================================
+    // PER-SLOT HISTORY (UNDO / REDO)
+    // =========================================================================
+    function saveSnapshot(slot) {
+      if (!slot) return;
+      const snap = {
+        baseColor: slot.baseColor,
+        paintDataUrl: slot.paintCanvas.toDataURL(),
+        layers: slot.layers.map(l => ({ ...l })),
+        selectedLayerId: slot.selectedLayerId
+      };
+      slot.historyStack = slot.historyStack.slice(0, slot.historyIndex + 1);
+      slot.historyStack.push(snap);
+      if (slot.historyStack.length > 20) slot.historyStack.shift();
+      slot.historyIndex = slot.historyStack.length - 1;
+    }
+
+    function applySnapshot(slot, snap) {
+      slot.baseColor = snap.baseColor;
+      document.getElementById('baseColorInput').value = slot.baseColor;
+      slot.layers = snap.layers.map(l => ({ ...l }));
+      slot.selectedLayerId = snap.selectedLayerId;
+
+      const img = new Image();
+      img.onload = () => {
+        slot.paintCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+        slot.paintCtx.drawImage(img, 0, 0);
+        compositeSlot(slot);
+        renderLayersPanel();
+        syncPropsPanel();
+      };
+      img.src = snap.paintDataUrl;
+    }
+
+    function undo() {
+      const slot = getActiveSlot();
+      if (slot && slot.historyIndex > 0) {
+        slot.historyIndex--;
+        applySnapshot(slot, slot.historyStack[slot.historyIndex]);
+      }
+    }
+    function redo() {
+      const slot = getActiveSlot();
+      if (slot && slot.historyIndex < slot.historyStack.length - 1) {
+        slot.historyIndex++;
+        applySnapshot(slot, slot.historyStack[slot.historyIndex]);
+      }
+    }
+
+    // =========================================================================
+    // 2D CANVAS POINTER INTERACTIONS
+    // =========================================================================
+    function getCanvasCoords(e) {
+      const rect = editorCanvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * TEX_SIZE,
+        y: ((e.clientY - rect.top) / rect.height) * TEX_SIZE
+      };
+    }
+
+    function hitTestLayer(layer, px, py) {
+      const dx = px - layer.x, dy = py - layer.y;
+      const rad = (-layer.rotation * Math.PI) / 180;
+      const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+      const { w, h } = getLayerBounds(layer);
+      return {
+        inside: Math.abs(lx) <= w / 2 + 8 && Math.abs(ly) <= h / 2 + 8,
+        onHandle: Math.hypot(lx - w / 2, ly - h / 2) <= 22
+      };
+    }
+
+    let dragState = null;
+    editorCanvas.addEventListener('pointerdown', e => {
+      const slot = getActiveSlot();
+      if (!slot) return;
+      const pt = getCanvasCoords(e);
+      editorCanvas.setPointerCapture(e.pointerId);
+
+      if (activeTool === 'fillIsland') {
+        const hitTri = findHitTriangle(slot, pt.x, pt.y);
+        if (hitTri >= 0) {
+          const islId = slot.triToIsland[hitTri];
+          const color = document.getElementById('fillColorQuick').value;
+          fillTrianglesOnSlot(slot, slot.islands[islId], color);
+          saveSnapshot(slot);
+          showToast(`เทสีทั้งชิ้น UV #${islId + 1} (${slot.islands[islId].length} ช่อง) เรียบร้อย`);
+        } else {
+          showToast('คลิกให้โดนพื้นที่ด้านในเส้นตาราง UV ของแขน ตัวเสื้อ หรือชิ้นที่ต้องการครับ');
+        }
+        return;
+      }
+
+      if (activeTool === 'fillTri') {
+        const hitTri = findHitTriangle(slot, pt.x, pt.y);
+        if (hitTri >= 0) {
+          const color = document.getElementById('fillColorQuick').value;
+          fillTrianglesOnSlot(slot, [hitTri], color);
+          dragState = { mode: 'fillTri', slot, color };
+        }
+        return;
+      }
+
+      if (activeTool === 'brush' || activeTool === 'eraser') {
+        dragState = { mode: 'paint', slot, lastX: pt.x, lastY: pt.y };
+        drawStroke(slot, pt.x, pt.y, pt.x, pt.y);
+        return;
+      }
+
+      if (slot.selectedLayerId !== null) {
+        const cur = slot.layers.find(l => l.id === slot.selectedLayerId);
+        if (cur && cur.visible && hitTestLayer(cur, pt.x, pt.y).onHandle) {
+          dragState = { mode: 'resize', slot, layer: cur, startDist: Math.max(20, Math.hypot(pt.x - cur.x, pt.y - cur.y)), startScale: cur.scale };
+          return;
+        }
+      }
+
+      for (let i = slot.layers.length - 1; i >= 0; i--) {
+        const l = slot.layers[i];
+        if (!l.visible) continue;
+        if (hitTestLayer(l, pt.x, pt.y).inside) {
+          slot.selectedLayerId = l.id;
+          dragState = { mode: 'move', slot, layer: l, offsetX: pt.x - l.x, offsetY: pt.y - l.y };
+          renderLayersPanel();
+          syncPropsPanel();
+          renderSelectionBox();
+          return;
+        }
+      }
+
+      slot.selectedLayerId = null;
+      renderLayersPanel();
+      syncPropsPanel();
+      renderSelectionBox();
+    });
+
+    editorCanvas.addEventListener('pointermove', e => {
+      const pt = getCanvasCoords(e);
+      if (!dragState) {
+        if (activeTool === 'fillIsland' || activeTool === 'fillTri') {
+          const slot = getActiveSlot();
+          const hitTri = findHitTriangle(slot, pt.x, pt.y);
+          const nextIsl = (hitTri >= 0 && slot) ? slot.triToIsland[hitTri] : -1;
+          if (hitTri !== hoverTriIdx || nextIsl !== hoverIslandIdx) {
+            hoverTriIdx = hitTri;
+            hoverIslandIdx = nextIsl;
+            renderSelectionBox();
+          }
+        }
+        return;
+      }
+      if (dragState.mode === 'fillTri') {
+        const hitTri = findHitTriangle(dragState.slot, pt.x, pt.y);
+        if (hitTri >= 0) fillTrianglesOnSlot(dragState.slot, [hitTri], dragState.color);
+        return;
+      }
+      if (dragState.mode === 'paint') {
+        drawStroke(dragState.slot, dragState.lastX, dragState.lastY, pt.x, pt.y);
+        dragState.lastX = pt.x; dragState.lastY = pt.y;
+      } else if (dragState.mode === 'move') {
+        dragState.layer.x = Math.max(0, Math.min(TEX_SIZE, pt.x - dragState.offsetX));
+        dragState.layer.y = Math.max(0, Math.min(TEX_SIZE, pt.y - dragState.offsetY));
+        compositeSlot(dragState.slot);
+      } else if (dragState.mode === 'resize') {
+        const dist = Math.max(20, Math.hypot(pt.x - dragState.layer.x, pt.y - dragState.layer.y));
+        dragState.layer.scale = Math.max(0.1, Math.min(3.5, dragState.startScale * (dist / dragState.startDist)));
+        compositeSlot(dragState.slot);
+        syncPropsPanel();
+      }
+    });
+
+    editorCanvas.addEventListener('pointerleave', () => {
+      if (hoverTriIdx !== -1 || hoverIslandIdx !== -1) {
+        hoverTriIdx = -1; hoverIslandIdx = -1;
+        renderSelectionBox();
+      }
+    });
+    editorCanvas.addEventListener('pointerup', () => {
+      if (dragState) {
+        const s = dragState.slot;
+        dragState = null;
+        saveSnapshot(s);
+      }
+    });
+
+    function drawStroke(slot, x0, y0, x1, y1) {
+      const size = parseInt(document.getElementById('brushSizeInput').value, 10) || 18;
+      const pctx = slot.paintCtx;
+      pctx.save();
+      pctx.lineCap = 'round';
+      pctx.lineJoin = 'round';
+      pctx.lineWidth = size;
+      if (activeTool === 'eraser') {
+        pctx.globalCompositeOperation = 'destination-out';
+        pctx.strokeStyle = 'rgba(0,0,0,1)';
+      } else {
+        pctx.globalCompositeOperation = 'source-over';
+        pctx.strokeStyle = document.getElementById('brushColorInput').value;
+      }
+      pctx.beginPath();
+      pctx.moveTo(x0, y0);
+      pctx.lineTo(x1, y1);
+      pctx.stroke();
+      pctx.restore();
+      compositeSlot(slot);
+    }
+
+    // =========================================================================
+    // LAYERS & PROPERTIES PANEL UI
+    // =========================================================================
+    function addTextLayer(defaultText = 'GANG NAME') {
+      const slot = getActiveSlot();
+      if (!slot) return;
+      const layer = {
+        id: nextLayerId++,
+        type: 'text',
+        name: `ข้อความ: ${defaultText}`,
+        text: defaultText,
+        color: '#ffffff',
+        strokeColor: '#000000',
+        strokeWidth: 5,
+        fontSize: 56,
+        x: TEX_SIZE * 0.5,
+        y: TEX_SIZE * 0.65,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+        visible: true
+      };
+      slot.layers.push(layer);
+      slot.selectedLayerId = layer.id;
+      setTool('select');
+      compositeSlot(slot);
+      renderLayersPanel();
+      syncPropsPanel();
+      saveSnapshot(slot);
+    }
+
+    function addLogoLayerFromImage(img, fileName) {
+      const slot = getActiveSlot();
+      if (!slot) return;
+      const maxDim = 260;
+      const ratio = Math.min(maxDim / (img.width || maxDim), maxDim / (img.height || maxDim));
+      const layer = {
+        id: nextLayerId++,
+        type: 'logo',
+        name: fileName || 'โลโก้ PNG',
+        img,
+        baseW: Math.round((img.width || 200) * ratio),
+        baseH: Math.round((img.height || 200) * ratio),
+        x: TEX_SIZE * 0.5,
+        y: TEX_SIZE * 0.62,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+        visible: true
+      };
+      slot.layers.push(layer);
+      slot.selectedLayerId = layer.id;
+      setTool('select');
+      compositeSlot(slot);
+      renderLayersPanel();
+      syncPropsPanel();
+      saveSnapshot(slot);
+      showToast(`วางโลโก้ "${layer.name}" บนชิ้น ${slot.name} แล้ว`);
+    }
+
+    function renderLayersPanel() {
+      const list = document.getElementById('layersList');
+      list.innerHTML = '';
+      const slot = getActiveSlot();
+      if (!slot) return;
+
+      for (let i = slot.layers.length - 1; i >= 0; i--) {
+        const l = slot.layers[i];
+        const isSel = l.id === slot.selectedLayerId;
+        const row = document.createElement('div');
+        row.className = `flex items-center gap-1.5 px-2 py-1.5 rounded-md cursor-pointer text-[11px] border ${
+          isSel ? 'bg-[#0d99ff]/20 border-[#0d99ff] text-white' : 'bg-[#2b2b30] border-transparent hover:bg-[#34343a] text-zinc-300'
+        }`;
+        row.innerHTML = `
+          <button class="eye-btn p-0.5 rounded hover:bg-white/10 text-zinc-300" title="ซ่อน/แสดง">
+            <i data-lucide="${l.visible ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5 ${l.visible ? '' : 'opacity-40'}"></i>
+          </button>
+          <span class="flex-1 truncate">${l.type === 'text' ? 'T ' + l.text : l.name}</span>
+          <button class="up-btn p-0.5 rounded hover:bg-white/10 text-zinc-400" title="เลื่อนขึ้น"><i data-lucide="chevron-up" class="w-3 h-3"></i></button>
+          <button class="dn-btn p-0.5 rounded hover:bg-white/10 text-zinc-400" title="เลื่อนลง"><i data-lucide="chevron-down" class="w-3 h-3"></i></button>
+        `;
+
+        row.addEventListener('click', e => {
+          if (e.target.closest('.eye-btn')) {
+            l.visible = !l.visible;
+            compositeSlot(slot); renderLayersPanel(); saveSnapshot(slot); return;
+          }
+          if (e.target.closest('.up-btn') && i < slot.layers.length - 1) {
+            [slot.layers[i], slot.layers[i + 1]] = [slot.layers[i + 1], slot.layers[i]];
+            compositeSlot(slot); renderLayersPanel(); saveSnapshot(slot); return;
+          }
+          if (e.target.closest('.dn-btn') && i > 0) {
+            [slot.layers[i], slot.layers[i - 1]] = [slot.layers[i - 1], slot.layers[i]];
+            compositeSlot(slot); renderLayersPanel(); saveSnapshot(slot); return;
+          }
+          slot.selectedLayerId = l.id;
+          renderLayersPanel(); syncPropsPanel(); renderSelectionBox();
+        });
+        list.appendChild(row);
+      }
+
+      if (slot.baseBgImg) {
+        const texRow = document.createElement('div');
+        texRow.className = 'flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-[#25252b] border border-[#3a3a42] text-[11px] text-zinc-300 mt-1';
+        texRow.innerHTML = `<span class="truncate">ภาพพื้นเกม (Imported Texture)</span><button class="clear-bg-tex text-[10px] text-red-300 hover:underline shrink-0">ลบ</button>`;
+        texRow.querySelector('.clear-bg-tex').addEventListener('click', () => {
+          slot.baseBgImg = null;
+          compositeSlot(slot);
+          renderLayersPanel();
+        });
+        list.appendChild(texRow);
+      }
+
+      const baseRow = document.createElement('div');
+      baseRow.className = 'flex items-center gap-2 px-2 py-1.5 rounded-md bg-[#1e1e22] border border-[#34343a] text-[11px] text-zinc-400 mt-1';
+      baseRow.innerHTML = `<span class="w-3.5 h-3.5 rounded-sm border border-zinc-500 shrink-0" style="background:${slot.baseColor}"></span><span class="truncate">พื้นผ้า (${slot.category})</span>`;
+      list.appendChild(baseRow);
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function syncPropsPanel() {
+      const empty = document.getElementById('propsEmpty');
+      const form = document.getElementById('propsForm');
+      const textGroup = document.getElementById('textPropGroup');
+      const slot = getActiveSlot();
+      const l = slot ? slot.layers.find(x => x.id === slot.selectedLayerId) : null;
+
+      if (!l) {
+        empty.classList.remove('hidden'); form.classList.add('hidden'); return;
+      }
+      empty.classList.add('hidden'); form.classList.remove('hidden');
+
+      if (l.type === 'text') {
+        textGroup.classList.remove('hidden');
+        document.getElementById('propText').value = l.text;
+        document.getElementById('propTextColor').value = l.color;
+        document.getElementById('propStrokeColor').value = l.strokeColor;
+        document.getElementById('propStrokeWidth').value = l.strokeWidth;
+        document.getElementById('propStrokeWidthLabel').textContent = l.strokeWidth;
+      } else {
+        textGroup.classList.add('hidden');
+      }
+
+      const pct = Math.round(l.scale * 100);
+      document.getElementById('propScale').value = pct;
+      document.getElementById('propScaleLabel').textContent = `${pct}%`;
+      document.getElementById('propRotation').value = Math.round(l.rotation);
+      document.getElementById('propRotationLabel').textContent = `${Math.round(l.rotation)}°`;
+      const opPct = Math.round(l.opacity * 100);
+      document.getElementById('propOpacity').value = opPct;
+      document.getElementById('propOpacityLabel').textContent = `${opPct}%`;
+    }
+
+    function setTool(tool) {
+      activeTool = tool;
+      document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tool === tool);
+      });
+      const brushBar = document.getElementById('brushBar');
+      const fillBar = document.getElementById('fillBar');
+      const fillModeLabel = document.getElementById('fillModeLabel');
+      hoverTriIdx = -1; hoverIslandIdx = -1;
+
+      if (tool === 'brush' || tool === 'eraser') {
+        brushBar.classList.remove('hidden'); brushBar.classList.add('flex');
+        fillBar.classList.add('hidden'); fillBar.classList.remove('flex');
+        editorCanvas.style.cursor = 'crosshair';
+      } else if (tool === 'fillIsland' || tool === 'fillTri') {
+        brushBar.classList.add('hidden'); brushBar.classList.remove('flex');
+        fillBar.classList.remove('hidden'); fillBar.classList.add('flex');
+        fillModeLabel.textContent = tool === 'fillIsland'
+          ? 'โหมด: เทสีทั้งชิ้น UV (แขน/ตัว/ปก)'
+          : 'โหมด: เทสีทีละช่องสามเหลี่ยม (คลิก/ลากได้)';
+        editorCanvas.style.cursor = 'cell';
+      } else {
+        brushBar.classList.add('hidden'); brushBar.classList.remove('flex');
+        fillBar.classList.add('hidden'); fillBar.classList.remove('flex');
+        editorCanvas.style.cursor = 'default';
+      }
+      renderSelectionBox();
+    }
+
+    // =========================================================================
+    // MULTI-FILE .OBJ UPLOAD HANDLER (FILE INPUT + DRAG & DROP)
+    // =========================================================================
+    function handleObjFiles(fileList) {
+      const files = Array.from(fileList || []).filter(f => /\.obj$/i.test(f.name));
+      if (files.length === 0) {
+        showToast('กรุณาเลือกไฟล์นามสกุล .obj');
+        return;
+      }
+      const forcedCat = document.getElementById('uploadCategorySelect').value;
+      let loadedCount = 0;
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const cat = forcedCat === 'auto' ? detectCategoryFromFilename(file.name) : forcedCat;
+            const objContent = ev.target.result;
+            const slot = createSlotRecord({
+              name: file.name,
+              category: cat,
+              baseColor: cat === 'task' ? '#3f3f46' : '#f4f4f5',
+              buildMeshFn: (mat) => parseObjToRawMesh(objContent, mat),
+              isPreset: false,
+              rawObjText: objContent,
+              visible: true
+            });
+            loadedCount++;
+            // Hide sample presets automatically once user uploads a real FiveM .obj
+            if (loadedCount === 1) {
+              slots.forEach(s => {
+                if (s.isPreset) { s.visible = false; s.group.visible = false; }
+              });
+            }
+            applyWardrobeFraming();
+            activateSlot(slot.id);
+            showToast(`เพิ่ม "${file.name}" (${FIVEM_CATEGORIES[cat].label}) เรียบร้อย`);
+          } catch (err) {
+            showToast(`อ่านไฟล์ ${file.name} ไม่สำเร็จ: ${err.message}`);
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    // =========================================================================
+    // WIRE UP CONTROLS
+    // =========================================================================
+    const objFileInput = document.getElementById('objFileInput');
+    document.getElementById('uploadObjBtn').addEventListener('click', () => objFileInput.click());
+    document.getElementById('addSlotQuickBtn').addEventListener('click', () => objFileInput.click());
+    objFileInput.addEventListener('change', e => {
+      handleObjFiles(e.target.files);
+      objFileInput.value = '';
+    });
+
+    // Drag & Drop .OBJ onto 3D viewport
+    threeContainer.addEventListener('dragover', e => {
+      e.preventDefault();
+      threeContainer.classList.add('drop-active');
+    });
+    threeContainer.addEventListener('dragleave', () => threeContainer.classList.remove('drop-active'));
+    threeContainer.addEventListener('drop', e => {
+      e.preventDefault();
+      threeContainer.classList.remove('drop-active');
+      if (e.dataTransfer?.files?.length) handleObjFiles(e.dataTransfer.files);
+    });
+
+    // Import Base Game Texture PNG/JPG onto current slot
+    const baseTexInput = document.getElementById('baseTexInput');
+    document.getElementById('importBaseTexBtn').addEventListener('click', () => baseTexInput.click());
+    baseTexInput.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      const slot = getActiveSlot();
+      if (!file || !slot) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          slot.baseBgImg = img;
+          compositeSlot(slot);
+          renderLayersPanel();
+          showToast(`นำเข้าภาพพื้น "${file.name}" เข้าชิ้น ${slot.name} แล้ว`);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+      baseTexInput.value = '';
+    });
+
+    document.getElementById('deleteActiveSlotBtn').addEventListener('click', () => {
+      if (activeSlotId !== null) removeSlot(activeSlotId);
+    });
+
+    document.getElementById('normalizeToggleBtn').addEventListener('click', e => {
+      normalizeModels = !normalizeModels;
+      e.target.textContent = normalizeModels ? 'จัดกึ่งกลาง' : 'พิกัดจริง 1:1';
+      applyWardrobeFraming();
+      showToast(normalizeModels ? 'จัดกึ่งกลางแยกแต่ละชิ้น' : 'แสดงพิกัดจริงซ้อนทับกัน (เหมาะสำหรับชุด + เกราะ + กางเกง)');
+    });
+
+    document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+      btn.addEventListener('click', () => setTool(btn.dataset.tool));
+    });
+    document.getElementById('brushSizeInput').addEventListener('input', e => {
+      document.getElementById('brushSizeLabel').textContent = e.target.value;
+    });
+    document.getElementById('clearPaintBtn').addEventListener('click', () => {
+      const slot = getActiveSlot();
+      if (!slot) return;
+      slot.paintCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+      compositeSlot(slot); saveSnapshot(slot);
+      showToast('ล้างเส้นวาดแปรงของชิ้นนี้แล้ว');
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', undo);
+    document.getElementById('redoBtn').addEventListener('click', redo);
+
+    document.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+      else if (e.key.toLowerCase() === 'v') setTool('select');
+      else if (e.key.toLowerCase() === 'b') setTool('brush');
+      else if (e.key.toLowerCase() === 'e') setTool('eraser');
+      else if (e.key.toLowerCase() === 'g') setTool('fillIsland');
+      else if (e.key.toLowerCase() === 't') setTool('fillTri');
+    });
+
+    document.getElementById('fillColorQuick').addEventListener('input', e => {
+      document.getElementById('brushColorInput').value = e.target.value;
+    });
+    document.getElementById('brushColorInput').addEventListener('input', e => {
+      document.getElementById('fillColorQuick').value = e.target.value;
+    });
+    document.querySelectorAll('.fill-swatch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const c = btn.dataset.color;
+        document.getElementById('fillColorQuick').value = c;
+        document.getElementById('brushColorInput').value = c;
+      });
+    });
+    document.getElementById('clearFillBtn').addEventListener('click', () => {
+      const slot = getActiveSlot();
+      if (!slot) return;
+      slot.paintCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+      compositeSlot(slot); saveSnapshot(slot);
+      showToast('ล้างสีที่เทและเส้นวาดทั้งหมดของชิ้นนี้แล้ว');
+    });
+
+    const logoFileInput = document.getElementById('logoFileInput');
+    document.getElementById('addLogoBtn').addEventListener('click', () => logoFileInput.click());
+    document.getElementById('layerAddLogoMini').addEventListener('click', () => logoFileInput.click());
+    logoFileInput.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => addLogoLayerFromImage(img, file.name);
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+      logoFileInput.value = '';
+    });
+
+    document.getElementById('addTextBtn').addEventListener('click', () => addTextLayer('POLICE'));
+    document.getElementById('layerAddTextMini').addEventListener('click', () => addTextLayer('GANG'));
+
+    document.getElementById('flipYToggle').addEventListener('change', e => {
+      flipY = e.target.checked;
+      slots.forEach(s => compositeSlot(s));
+      renderUvOverlay();
+    });
+
+    document.getElementById('baseColorInput').addEventListener('input', e => {
+      const slot = getActiveSlot();
+      if (!slot) return;
+      slot.baseColor = e.target.value;
+      compositeSlot(slot); renderLayersPanel();
+    });
+    document.querySelectorAll('.swatch-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const slot = getActiveSlot();
+        if (!slot) return;
+        slot.baseColor = btn.dataset.color;
+        document.getElementById('baseColorInput').value = slot.baseColor;
+        compositeSlot(slot); renderLayersPanel(); saveSnapshot(slot);
+      });
+    });
+
+    document.getElementById('uvToggleQuick').addEventListener('change', e => { showUvOverlay = e.target.checked; renderUvOverlay(); });
+    document.getElementById('uvColorSelect').addEventListener('change', e => { uvColor = e.target.value; renderUvOverlay(); });
+    document.getElementById('uvOpacityInput').addEventListener('input', e => {
+      uvOpacity = parseInt(e.target.value, 10) / 100;
+      document.getElementById('uvOpacityLabel').textContent = `${e.target.value}%`;
+      renderUvOverlay();
+    });
+
+    function fitUvToPane() {
+      const host = document.getElementById('uvScrollHost');
+      const avail = Math.min((host.clientWidth || 460) - 28, (host.clientHeight || 460) - 28);
+      const px = Math.max(260, Math.min(680, Math.floor(avail)));
+      const stage = document.getElementById('uvStage');
+      stage.style.width = `${px}px`; stage.style.height = `${px}px`;
+      uvZoom = Math.round((px / 440) * 100);
+      document.getElementById('uvZoomLabel').textContent = `${uvZoom}%`;
+    }
+    function updateUvZoom() {
+      const px = Math.round(440 * (uvZoom / 100));
+      const stage = document.getElementById('uvStage');
+      stage.style.width = `${px}px`; stage.style.height = `${px}px`;
+      document.getElementById('uvZoomLabel').textContent = `${uvZoom}%`;
+    }
+    document.getElementById('uvZoomIn').addEventListener('click', () => { uvZoom = Math.min(240, uvZoom + 20); updateUvZoom(); });
+    document.getElementById('uvZoomOut').addEventListener('click', () => { uvZoom = Math.max(50, uvZoom - 20); updateUvZoom(); });
+
+    document.querySelectorAll('.layout-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.layout;
+        document.querySelectorAll('.layout-btn').forEach(b => {
+          b.className = b === btn
+            ? 'layout-btn px-2 py-1 rounded bg-[#0d99ff] text-white font-medium'
+            : 'layout-btn px-2 py-1 rounded text-zinc-300 hover:bg-[#38383f]';
+        });
+        const p3d = document.getElementById('pane3d');
+        const puv = document.getElementById('paneUv');
+        const vc = document.getElementById('viewportContainer');
+        if (mode === 'split') { p3d.classList.remove('hidden'); puv.classList.remove('hidden'); vc.className = 'flex-1 grid grid-cols-1 md:grid-cols-2 min-h-0 overflow-hidden'; }
+        else if (mode === '3d') { p3d.classList.remove('hidden'); puv.classList.add('hidden'); vc.className = 'flex-1 grid grid-cols-1 min-h-0 overflow-hidden'; }
+        else { p3d.classList.add('hidden'); puv.classList.remove('hidden'); vc.className = 'flex-1 grid grid-cols-1 min-h-0 overflow-hidden'; }
+        setTimeout(resizeThree, 20);
+      });
+    });
+
+    document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam)));
+    document.getElementById('toggleBgBtn').addEventListener('click', () => {
+      light3dBg = !light3dBg;
+      threeContainer.classList.toggle('checkerboard-light', light3dBg);
+      threeContainer.classList.toggle('checkerboard', !light3dBg);
+    });
+
+    document.getElementById('propText').addEventListener('input', e => {
+      const slot = getActiveSlot();
+      const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (l && l.type === 'text') { l.text = e.target.value; l.name = `ข้อความ: ${l.text}`; compositeSlot(slot); renderLayersPanel(); }
+    });
+    document.getElementById('propTextColor').addEventListener('input', e => {
+      const slot = getActiveSlot(); const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (l && l.type === 'text') { l.color = e.target.value; compositeSlot(slot); }
+    });
+    document.getElementById('propStrokeColor').addEventListener('input', e => {
+      const slot = getActiveSlot(); const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (l && l.type === 'text') { l.strokeColor = e.target.value; compositeSlot(slot); }
+    });
+    document.getElementById('propStrokeWidth').addEventListener('input', e => {
+      const slot = getActiveSlot(); const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (l && l.type === 'text') { l.strokeWidth = parseInt(e.target.value, 10); document.getElementById('propStrokeWidthLabel').textContent = l.strokeWidth; compositeSlot(slot); }
+    });
+    document.getElementById('propScale').addEventListener('input', e => {
+      const slot = getActiveSlot(); const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (l) { l.scale = parseInt(e.target.value, 10) / 100; document.getElementById('propScaleLabel').textContent = `${e.target.value}%`; compositeSlot(slot); }
+    });
+    document.getElementById('propRotation').addEventListener('input', e => {
+      const slot = getActiveSlot(); const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (l) { l.rotation = parseInt(e.target.value, 10); document.getElementById('propRotationLabel').textContent = `${l.rotation}°`; compositeSlot(slot); }
+    });
+    document.getElementById('propOpacity').addEventListener('input', e => {
+      const slot = getActiveSlot(); const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (l) { l.opacity = parseInt(e.target.value, 10) / 100; document.getElementById('propOpacityLabel').textContent = `${e.target.value}%`; compositeSlot(slot); }
+    });
+    document.getElementById('propCenterBtn').addEventListener('click', () => {
+      const slot = getActiveSlot(); const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (l) { l.x = TEX_SIZE / 2; compositeSlot(slot); saveSnapshot(slot); }
+    });
+    document.getElementById('propDupBtn').addEventListener('click', () => {
+      const slot = getActiveSlot(); const l = slot?.layers.find(x => x.id === slot.selectedLayerId);
+      if (!l) return;
+      const copy = { ...l, id: nextLayerId++, x: l.x + 30, y: l.y + 30, name: l.name + ' (สำเนา)' };
+      slot.layers.push(copy); slot.selectedLayerId = copy.id;
+      compositeSlot(slot); renderLayersPanel(); syncPropsPanel(); saveSnapshot(slot);
+    });
+    document.getElementById('propDeleteBtn').addEventListener('click', () => {
+      const slot = getActiveSlot();
+      if (!slot || slot.selectedLayerId === null) return;
+      slot.layers = slot.layers.filter(x => x.id !== slot.selectedLayerId);
+      slot.selectedLayerId = null;
+      compositeSlot(slot); renderLayersPanel(); syncPropsPanel(); saveSnapshot(slot);
+    });
+
+    function imageToDataUrl(img) {
+      if (!img) return null;
+      try {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || img.width || 256;
+        c.height = img.naturalHeight || img.height || 256;
+        c.getContext('2d').drawImage(img, 0, 0);
+        return c.toDataURL('image/png');
+      } catch {
+        return img.src || null;
+      }
+    }
+
+    function loadImageAsync(src) {
+      return new Promise((resolve) => {
+        if (!src) return resolve(null);
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    function downloadSlotPng(slot, outSize) {
+      const expCanvas = document.createElement('canvas');
+      expCanvas.width = outSize; expCanvas.height = outSize;
+      expCanvas.getContext('2d').drawImage(slot.texCanvas, 0, 0, outSize, outSize);
+
+      const link = document.createElement('a');
+      const cleanName = slot.name.replace(/\.obj$/i, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+      link.download = `${cleanName}_${outSize}px.png`;
+      link.href = expCanvas.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return link.download;
+    }
+
+    // Export clean PNG for active slot
+    document.getElementById('exportPngBtn').addEventListener('click', () => {
+      const slot = getActiveSlot();
+      if (!slot) return;
+      const outSize = parseInt(document.getElementById('exportSizeSelect').value, 10) || 1024;
+      const fileName = downloadSlotPng(slot, outSize);
+      showToast(`Export ${fileName} สำเร็จ (ไม่มีเส้น UV ติด)`);
+    });
+
+    // Export clean PNG for ALL slots in wardrobe (staggered so browser allows multiple downloads)
+    document.getElementById('exportAllPngBtn').addEventListener('click', () => {
+      if (slots.length === 0) return;
+      const outSize = parseInt(document.getElementById('exportSizeSelect').value, 10) || 1024;
+      slots.forEach((slot, idx) => {
+        setTimeout(() => {
+          compositeSlot(slot);
+          downloadSlotPng(slot, outSize);
+        }, idx * 320);
+      });
+      showToast(`กำลังบันทึกไฟล์ PNG ทั้งหมด ${slots.length} ชิ้น (${outSize}px)`);
+    });
+
+    // Save entire project (all slots, raw .OBJ meshes, UV paint, logos, text, settings) to .JSON
+    document.getElementById('saveProjectBtn').addEventListener('click', () => {
+      try {
+        const activeIdx = Math.max(0, slots.findIndex(s => s.id === activeSlotId));
+        const project = {
+          version: '1.0',
+          savedAt: new Date().toISOString(),
+          settings: { flipY, showUvOverlay, uvColor, uvOpacity, normalizeModels },
+          activeSlotIndex: activeIdx,
+          slots: slots.map(s => ({
+            name: s.name,
+            category: s.category,
+            isPreset: s.isPreset,
+            presetType: s.presetType || (s.isPreset ? (s.category === 'task' ? 'vest' : 'suit') : null),
+            rawObjText: s.rawObjText || null,
+            visible: s.visible,
+            baseColor: s.baseColor,
+            baseBgDataUrl: imageToDataUrl(s.baseBgImg),
+            paintDataUrl: s.paintCanvas.toDataURL('image/png'),
+            layers: s.layers.map(l => {
+              if (l.type === 'logo') {
+                const { img, ...rest } = l;
+                return { ...rest, imgDataUrl: imageToDataUrl(img) };
+              }
+              return { ...l };
+            })
+          }))
+        };
+
+        const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const stamp = new Date().toISOString().slice(0, 10);
+        a.download = `gta3d_project_${stamp}.json`;
+        a.href = url;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`เซฟโปรเจกต์ "${a.download}" (${slots.length} ชิ้น) เรียบร้อย`);
+      } catch (err) {
+        showToast('เซฟโปรเจกต์ไม่สำเร็จ: ' + err.message);
+      }
+    });
+
+    // Load project .JSON back into studio
+    const projectFileInput = document.getElementById('projectFileInput');
+    document.getElementById('loadProjectBtn').addEventListener('click', () => projectFileInput.click());
+    projectFileInput.addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!data || !Array.isArray(data.slots) || data.slots.length === 0) {
+          throw new Error('โครงสร้างไฟล์โปรเจกต์ไม่ถูกต้อง');
+        }
+
+        // Clear existing slots from scene
+        for (const s of slots) wardrobeRoot.remove(s.group);
+        slots = [];
+        activeSlotId = null;
+
+        // Restore global settings
+        if (data.settings) {
+          if (typeof data.settings.flipY === 'boolean') {
+            flipY = data.settings.flipY;
+            document.getElementById('flipYToggle').checked = flipY;
+          }
+          if (typeof data.settings.showUvOverlay === 'boolean') {
+            showUvOverlay = data.settings.showUvOverlay;
+            document.getElementById('uvToggleQuick').checked = showUvOverlay;
+          }
+          if (data.settings.uvColor) {
+            uvColor = data.settings.uvColor;
+            document.getElementById('uvColorSelect').value = uvColor;
+          }
+          if (typeof data.settings.uvOpacity === 'number') {
+            uvOpacity = data.settings.uvOpacity;
+            const pct = Math.round(uvOpacity * 100);
+            document.getElementById('uvOpacityInput').value = pct;
+            document.getElementById('uvOpacityLabel').textContent = `${pct}%`;
+          }
+          if (typeof data.settings.normalizeModels === 'boolean') {
+            normalizeModels = data.settings.normalizeModels;
+            document.getElementById('normalizeToggleBtn').textContent = normalizeModels ? 'จัดกึ่งกลาง' : 'พิกัดจริง 1:1';
+          }
+        }
+
+        // Recreate every slot with its mesh, paint, base texture, and layers
+        for (const sd of data.slots) {
+          let buildMeshFn = createSuitPresetGeometry;
+          if (sd.rawObjText) {
+            buildMeshFn = (mat) => parseObjToRawMesh(sd.rawObjText, mat);
+          } else if (sd.presetType === 'vest' || sd.category === 'task') {
+            buildMeshFn = createVestPresetGeometry;
+          }
+
+          const slot = createSlotRecord({
+            name: sd.name || 'item.obj',
+            category: sd.category || 'other',
+            baseColor: sd.baseColor || '#f4f4f5',
+            buildMeshFn,
+            isPreset: Boolean(sd.isPreset && !sd.rawObjText),
+            presetType: sd.presetType || null,
+            rawObjText: sd.rawObjText || null,
+            visible: sd.visible !== false
+          });
+
+          if (sd.baseBgDataUrl) {
+            slot.baseBgImg = await loadImageAsync(sd.baseBgDataUrl);
+          }
+          if (sd.paintDataUrl) {
+            const paintImg = await loadImageAsync(sd.paintDataUrl);
+            if (paintImg) {
+              slot.paintCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+              slot.paintCtx.drawImage(paintImg, 0, 0, TEX_SIZE, TEX_SIZE);
+            }
+          }
+
+          slot.layers = [];
+          if (Array.isArray(sd.layers)) {
+            for (const ld of sd.layers) {
+              const newId = nextLayerId++;
+              if (ld.type === 'logo') {
+                const { imgDataUrl, ...rest } = ld;
+                const img = await loadImageAsync(imgDataUrl);
+                if (img) slot.layers.push({ ...rest, id: newId, img });
+              } else {
+                slot.layers.push({ ...ld, id: newId });
+              }
+            }
+          }
+          slot.selectedLayerId = slot.layers.length > 0 ? slot.layers[slot.layers.length - 1].id : null;
+          compositeSlot(slot);
+          saveSnapshot(slot);
+        }
+
+        applyWardrobeFraming();
+        const targetIdx = Math.min(Math.max(0, data.activeSlotIndex || 0), slots.length - 1);
+        activateSlot(slots[targetIdx].id);
+        showToast(`เปิดโปรเจกต์ "${file.name}" (${slots.length} ชิ้น) เรียบร้อย`);
+      } catch (err) {
+        showToast('เปิดไฟล์โปรเจกต์ไม่สำเร็จ: ' + err.message);
+      }
+      projectFileInput.value = '';
+    });
+
+    // =========================================================================
+    // BOOTSTRAP WITH 2 STARTER SLOTS (SUIT + ARMOR VEST)
+    // =========================================================================
+    window.addEventListener('load', () => {
+      if (window.lucide) lucide.createIcons();
+      resizeThree();
+
+      const suitSlot = createSlotRecord({
+        name: 'jbib_suit_sample.obj',
+        category: 'jbib',
+        baseColor: '#f4f4f5',
+        buildMeshFn: createSuitPresetGeometry,
+        isPreset: true,
+        presetType: 'suit',
+        visible: true
+      });
+      suitSlot.layers.push({
+        id: nextLayerId++,
+        type: 'text',
+        name: 'ข้อความ: FIVEM',
+        text: 'FIVEM',
+        color: '#111827',
+        strokeColor: '#ffffff',
+        strokeWidth: 0,
+        fontSize: 54,
+        x: TEX_SIZE * 0.5,
+        y: TEX_SIZE * 0.72,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+        visible: true
+      });
+      suitSlot.selectedLayerId = suitSlot.layers[0].id;
+      compositeSlot(suitSlot);
+      saveSnapshot(suitSlot);
+
+      const vestSlot = createSlotRecord({
+        name: 'task_armor_sample.obj',
+        category: 'task',
+        baseColor: '#27272a',
+        buildMeshFn: createVestPresetGeometry,
+        isPreset: true,
+        presetType: 'vest',
+        visible: false
+      });
+      vestSlot.layers.push({
+        id: nextLayerId++,
+        type: 'text',
+        name: 'ข้อความ: POLICE',
+        text: 'POLICE',
+        color: '#facc15',
+        strokeColor: '#000000',
+        strokeWidth: 4,
+        fontSize: 48,
+        x: TEX_SIZE * 0.5,
+        y: TEX_SIZE * 0.5,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+        visible: true
+      });
+      vestSlot.selectedLayerId = vestSlot.layers[0].id;
+      compositeSlot(vestSlot);
+      saveSnapshot(vestSlot);
+
+      activateSlot(suitSlot.id);
+      fitUvToPane();
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      animate();
+    });
+  </script>
+</body>
+</html>
